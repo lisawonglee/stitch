@@ -1,0 +1,38 @@
+name: Chrome extension checks
+
+on:
+  push:
+    branches: [main, "feat/chrome-control-centre"]
+    paths:
+      - "chrome-extension/**"
+      - ".github/workflows/chrome-extension.yml"
+  pull_request:
+    paths:
+      - "chrome-extension/**"
+      - ".github/workflows/chrome-extension.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chrome-extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: chrome-extension/package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and build
+        run: npm run build
+      - name: Upload unpacked extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: stitch-control-centre-chrome-extension
+          path: chrome-extension/dist/
+          if-no-files-found: error
+          retention-days: 14
