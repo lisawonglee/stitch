@@ -35,11 +35,20 @@ function App() {
     if (!tab?.id || !tab.url || !/^https?:/.test(tab.url)) throw new Error("Open a normal website tab first.");
     return tab;
   }
+  async function ensureContentScript(tabId: number) {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => Boolean((globalThis as typeof globalThis & { __stitchControlContentReady?: boolean }).__stitchControlContentReady)
+    });
+    if (!result?.result) {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+    }
+  }
   async function runAudit() {
     setBusy(true); setStatus("Inspecting active page…");
     try {
       const tab = await currentTab();
-      await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
+      await ensureContentScript(tab.id!);
       const response = await chrome.tabs.sendMessage(tab.id!, { type: "AUDIT_PAGE" });
       if (!response?.ok) throw new Error(response?.error || "Audit failed.");
       setReport(response.report); setStatus("Audit complete"); setActive("audit");
@@ -49,7 +58,7 @@ function App() {
   async function highlight() {
     try {
       const tab = await currentTab();
-      await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
+      await ensureContentScript(tab.id!);
       const result = await chrome.tabs.sendMessage(tab.id!, { type: "HIGHLIGHT", selector });
       setStatus(result?.ok ? `Highlighted ${result.count} matching elements` : "Could not highlight elements");
     } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
@@ -57,6 +66,7 @@ function App() {
   async function clear() {
     try {
       const tab = await currentTab();
+      await ensureContentScript(tab.id!);
       await chrome.tabs.sendMessage(tab.id!, { type: "CLEAR_HIGHLIGHTS" });
       setStatus("Temporary highlights cleared");
     } catch { setStatus("No active inspection session"); }

@@ -38,7 +38,9 @@ Load the built extension:
 1. Open chrome://extensions.
 2. Enable Developer mode.
 3. Choose Load unpacked.
-4. Select chrome-extension/dist.
+4. If you built locally, select chrome-extension/dist.
+
+For the GitHub Actions artifact ZIP, the workflow packages the contents of dist at the ZIP root. After extracting that ZIP, select the extracted folder itself—the one containing manifest.json, background.js, content.js, popup.html, sidepanel.html and options.html.
 
 ## Security model
 

@@ -52,13 +52,17 @@ export function clearHighlights(): void {
   });
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  try {
-    if (message?.type === "AUDIT_PAGE") sendResponse({ ok: true, report: auditCurrentPage() });
-    if (message?.type === "HIGHLIGHT") sendResponse({ ok: true, count: highlightElement(String(message.selector || "*")) });
-    if (message?.type === "CLEAR_HIGHLIGHTS") { clearHighlights(); sendResponse({ ok: true }); }
-  } catch (error) {
-    sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
-  }
-  return false;
-});
+const contentScriptGlobal = globalThis as typeof globalThis & { __stitchControlContentReady?: boolean };
+if (!contentScriptGlobal.__stitchControlContentReady) {
+  contentScriptGlobal.__stitchControlContentReady = true;
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    try {
+      if (message?.type === "AUDIT_PAGE") sendResponse({ ok: true, report: auditCurrentPage() });
+      if (message?.type === "HIGHLIGHT") sendResponse({ ok: true, count: highlightElement(String(message.selector || "*")) });
+      if (message?.type === "CLEAR_HIGHLIGHTS") { clearHighlights(); sendResponse({ ok: true }); }
+    } catch (error) {
+      sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
+    }
+    return false;
+  });
+}
