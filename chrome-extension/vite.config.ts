@@ -7,9 +7,11 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        sidepanel: resolve(__dirname, "sidepanel.html"),
-        popup: resolve(__dirname, "popup.html"),
-        options: resolve(__dirname, "options.html")
+        sidepanel: resolve("sidepanel.html"),
+        popup: resolve("popup.html"),
+        options: resolve("options.html"),
+        background: resolve("src/background.ts"),
+        content: resolve("src/content.ts")
       },
       output: {
         entryFileNames: "[name].js",
