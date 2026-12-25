@@ -9,7 +9,8 @@ The Chrome extension is a client only. It does not hold Google, Stitch, Composio
 | GET | /v1/health | Readiness and implemented capabilities |
 | GET | /v1/stitch/projects?view=owned&account={alias} | List authorized projects |
 | GET | /v1/stitch/projects/{projectId}?account={alias} | Read project metadata |
-| GET | /v1/stitch/projects/{projectId}/screens?account={alias} | Read screen inventory |
+| GET | /v1/stitch/projects/{projectId}/screens?limit=20&account={alias} | Read paginated screen inventory via individual screen resources |
+| GET | /v1/stitch/projects/{projectId}/export.zip?account={alias} | Export bounded project archive as ZIP |
 | POST | /v1/stitch/screens:generate | Generate screens in an existing project |
 | POST | /v1/stitch/screens:edit | Edit 1–20 selected screens |
 
@@ -21,7 +22,7 @@ Projects: { "projects": [{ "name": "projects/123", "title": "Project", "update_t
 
 Project: { "project": { "name": "projects/123", "title": "Project", "screen_instances": [] } }
 
-Screens: { "screens": [{ "id": "screen-id", "label": "Home", "width": 390, "height": 844, "source_screen": "projects/123/screens/screen-id" }] }
+Screens: { "screens": [{ "id": "screen-id", "label": "Home", "width": 390, "height": 844, "source_screen": "projects/123/screens/screen-id", "html_code": { "name": "projects/123/files/file-id", "mime_type": "text/html" }, "screenshot": { "name": "projects/123/files/image-id", "mime_type": "image/png" } }], "next_cursor": null }
 
 Errors: { "error": "Human-readable safe message" }
 
