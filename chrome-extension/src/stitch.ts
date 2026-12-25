@@ -51,9 +51,10 @@ async function collectPages<T>(settings: Settings, path: string, field: "project
   const collected: T[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < 20; page++) {
-    const result = await request<{ projects?: T[]; screens?: T[]; next_cursor?: string | null }>(
-      settings, path + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "")
-    );
+    const result: { projects?: T[]; screens?: T[]; next_cursor?: string | null } =
+      await request<{ projects?: T[]; screens?: T[]; next_cursor?: string | null }>(
+        settings, path + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "")
+      );
     const batch = result[field];
     if (Array.isArray(batch)) collected.push(...batch);
     cursor = result.next_cursor || null;
