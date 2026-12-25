@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Activity, ArrowUpRight, Download, Eye, FileCode2, Globe, Layers3, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, PlugZap } from "lucide-react";
 import type { AuditReport } from "./shared";
 import { downloadJson, getSettings } from "./shared";
-import { checkBridge, listProjects, listScreens, generateScreen, editScreens, type StitchProject, type StitchScreen } from "./stitch";
+import { checkBridge, listProjects, listScreens, generateScreen, editScreens, downloadProjectArchive, type StitchProject, type StitchScreen } from "./stitch";
 import "./style.css";
 
 const sections = [
@@ -117,6 +117,17 @@ function App() {
     } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
     finally { setStitchBusy(false); }
   }
+  async function exportProject() {
+    if (!selectedProject) return;
+    setStitchBusy(true); setStatus("Preparing project archive…");
+    try {
+      const settings = await getSettings();
+      const projectId = selectedProject.name.split("/").pop() || "";
+      await downloadProjectArchive(settings, settings.stitchAccount, projectId);
+      setStatus("Project archive download started.");
+    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
+    finally { setStitchBusy(false); }
+  }
 
   return <div className="shell">
     <header className="topbar">
@@ -180,6 +191,7 @@ function App() {
         {selectedProject && <div className="screen-workspace">
           <div className="section-heading">SCREENS · {screens.length}</div>
           <h2>{selectedProject.title || "Selected project"}</h2>
+          <button className="secondary full" disabled={stitchBusy} onClick={exportProject}><Download size={15}/> Export project HTML archive (.zip)</button>
           {screens.map(screen => <div className="screen-row" key={screen.id}>
             <label className="screen-select"><input type="checkbox" checked={selectedScreenIds.includes(screen.id)} disabled={!selectedScreenIds.includes(screen.id) && selectedScreenIds.length >= 20} onChange={e => setSelectedScreenIds(current => e.target.checked ? [...current, screen.id] : current.filter(id => id !== screen.id))}/><span>{screen.label || screen.id}</span></label>
             <small>{screen.width || "?"} × {screen.height || "?"}</small>
