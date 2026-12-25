@@ -2,11 +2,21 @@
   "manifest_version": 3,
   "name": "Stitch Control Centre",
   "short_name": "Stitch Control",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Inspect, audit and edit websites in-browser, with an integration-ready workspace for Google Stitch projects.",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "scripting", "storage", "downloads", "sidePanel", "tabs"],
-  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "downloads",
+    "sidePanel",
+    "tabs"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
