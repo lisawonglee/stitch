@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Activity, ArrowUpRight, Download, Eye, FileCode2, Globe, Layers3, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles } from "lucide-react";
+import { Activity, ArrowUpRight, Download, Eye, FileCode2, Globe, Layers3, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, PlugZap } from "lucide-react";
 import type { AuditReport } from "./shared";
-import { downloadJson } from "./shared";
+import { downloadJson, getSettings } from "./shared";
+import { checkBridge, listProjects, listScreens, generateScreen, type StitchProject, type StitchScreen } from "./stitch";
 import "./style.css";
 
 const sections = [
@@ -20,13 +21,18 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Ready");
   const [selector, setSelector] = useState("main");
+  const [bridgeState, setBridgeState] = useState("Not checked");
+  const [projects, setProjects] = useState<StitchProject[]>([]);
+  const [selectedProject, setSelectedProject] = useState<StitchProject | null>(null);
+  const [screens, setScreens] = useState<StitchScreen[]>([]);
+  const [prompt, setPrompt] = useState("");
+  const [stitchBusy, setStitchBusy] = useState(false);
 
   async function currentTab() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id || !tab.url || !/^https?:/.test(tab.url)) throw new Error("Open a normal website tab first.");
     return tab;
   }
-
   async function runAudit() {
     setBusy(true); setStatus("Inspecting active page…");
     try {
@@ -34,13 +40,10 @@ function App() {
       await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ["content.js"] });
       const response = await chrome.tabs.sendMessage(tab.id!, { type: "AUDIT_PAGE" });
       if (!response?.ok) throw new Error(response?.error || "Audit failed.");
-      setReport(response.report);
-      setStatus("Audit complete");
-      setActive("audit");
+      setReport(response.report); setStatus("Audit complete"); setActive("audit");
     } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); }
   }
-
   async function highlight() {
     try {
       const tab = await currentTab();
@@ -49,13 +52,52 @@ function App() {
       setStatus(result?.ok ? `Highlighted ${result.count} matching elements` : "Could not highlight elements");
     } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
   }
-
   async function clear() {
     try {
       const tab = await currentTab();
       await chrome.tabs.sendMessage(tab.id!, { type: "CLEAR_HIGHLIGHTS" });
       setStatus("Temporary highlights cleared");
     } catch { setStatus("No active inspection session"); }
+  }
+  async function connectStitch() {
+    setStitchBusy(true); setBridgeState("Checking bridge…");
+    try {
+      const settings = await getSettings();
+      const health = await checkBridge(settings);
+      if (health.status !== "ok") throw new Error("Bridge health check did not return ready status.");
+      setBridgeState("Connected · " + health.service);
+      const rows = await listProjects(settings, settings.stitchAccount);
+      setProjects(rows); setSelectedProject(null); setScreens([]);
+      setStatus(`Loaded ${rows.length} projects from selected Stitch account`);
+    } catch (error) {
+      setBridgeState("Not connected");
+      setStatus(error instanceof Error ? error.message : String(error));
+    } finally { setStitchBusy(false); }
+  }
+  async function openProject(project: StitchProject) {
+    setStitchBusy(true); setSelectedProject(project); setScreens([]);
+    try {
+      const settings = await getSettings();
+      const projectId = project.name.split("/").pop() || "";
+      const rows = await listScreens(settings, settings.stitchAccount, projectId);
+      setScreens(rows); setStatus(`Loaded ${rows.length} screens`);
+    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
+    finally { setStitchBusy(false); }
+  }
+  async function generate() {
+    if (!selectedProject || !prompt.trim()) return;
+    setStitchBusy(true); setStatus("Sending one screen-generation request…");
+    try {
+      const settings = await getSettings();
+      const projectId = selectedProject.name.split("/").pop() || "";
+      const result = await generateScreen(settings, settings.stitchAccount, projectId, prompt.trim(), "MOBILE");
+      if (result.clarification) setStatus("Stitch needs clarification: " + result.clarification);
+      else {
+        const rows = await listScreens(settings, settings.stitchAccount, projectId);
+        setScreens(rows); setPrompt(""); setStatus("Generation request completed; refreshed screen inventory.");
+      }
+    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
+    finally { setStitchBusy(false); }
   }
 
   return <div className="shell">
@@ -79,7 +121,7 @@ function App() {
         </div>
         <div className="section-heading">WORKSPACE STATUS</div>
         <div className="metric-row"><span>Latest audit</span><b>{report ? new Date(report.capturedAt).toLocaleTimeString() : "Not run"}</b></div>
-        <div className="metric-row"><span>Stitch bridge</span><b>Not configured</b></div>
+        <div className="metric-row"><span>Stitch bridge</span><b>{bridgeState}</b></div>
       </>}
       {active === "audit" && <>
         <div className="eyebrow">DIAGNOSTICS</div><h1>Website audit</h1>
@@ -88,12 +130,9 @@ function App() {
           <Metric label="Headings" value={report.headings.length}/><Metric label="Links" value={report.links.total}/><Metric label="Images" value={report.images.total}/><Metric label="Forms" value={report.forms}/>
         </div>
         <div className="report-list">
-          <Report label="Images missing alt text" value={report.images.missingAlt}/>
-          <Report label="Broken images" value={report.images.broken}/>
-          <Report label="Links without href" value={report.links.missingHref}/>
-          <Report label="External links" value={report.links.external}/>
-          <Report label="Document language" value={report.documentLanguage}/>
-          <Report label="Landmark elements" value={report.landmarks.join(", ") || "None detected"}/>
+          <Report label="Images missing alt text" value={report.images.missingAlt}/><Report label="Broken images" value={report.images.broken}/>
+          <Report label="Links without href" value={report.links.missingHref}/><Report label="External links" value={report.links.external}/>
+          <Report label="Document language" value={report.documentLanguage}/><Report label="Landmark elements" value={report.landmarks.join(", ") || "None detected"}/>
         </div>
         <button className="secondary full" onClick={() => downloadJson("stitch-control-audit.json", report)}><Download size={15}/> Export audit JSON</button>
         </> : <div className="empty"><ScanSearch size={26}/><b>No audit available</b><span>Run an audit to inspect the current page.</span></div>}
@@ -108,22 +147,40 @@ function App() {
       </>}
       {active === "stitch" && <>
         <div className="eyebrow">DESIGN OPERATIONS</div><h1>Google Stitch</h1>
-        <div className="empty"><Sparkles size={26}/><b>Stitch connector not configured</b><span>Connect a secure Stitch MCP bridge in Settings to list projects and screens. The extension does not scrape private Stitch account data.</span><button className="secondary" onClick={() => chrome.runtime.openOptionsPage()}>Configure connection <ArrowUpRight size={14}/></button></div>
+        <div className="bridge-card">
+          <div><b>Secure Stitch bridge</b><small>{bridgeState}</small></div>
+          <button className="secondary" disabled={stitchBusy} onClick={connectStitch}><PlugZap size={14}/>{stitchBusy ? "Working…" : "Connect / refresh"}</button>
+        </div>
+        {!projects.length && <div className="empty"><Sparkles size={26}/><b>No project data loaded</b><span>Configure your bridge in Settings, then connect. The extension will only show live data returned by your bridge.</span><button className="secondary" onClick={() => chrome.runtime.openOptionsPage()}>Open settings <ArrowUpRight size={14}/></button></div>}
+        {projects.length > 0 && <div className="project-list">
+          <div className="section-heading">PROJECTS · {projects.length}</div>
+          {projects.map(project => <button className={selectedProject?.name === project.name ? "project-card selected" : "project-card"} key={project.name} onClick={() => openProject(project)}>
+            <b>{project.title || "Untitled Stitch project"}</b><small>{project.device_type || "Device not specified"} · {project.visibility || "Access not specified"}</small>
+            <span>{project.screen_instances?.length ?? "—"} screens · Updated {project.update_time ? new Date(project.update_time).toLocaleDateString() : "date unavailable"}</span>
+          </button>)}
+        </div>}
+        {selectedProject && <div className="screen-workspace">
+          <div className="section-heading">SCREENS · {screens.length}</div>
+          <h2>{selectedProject.title || "Selected project"}</h2>
+          {screens.map(screen => <div className="screen-row" key={screen.id}><span>{screen.label || screen.id}</span><small>{screen.width || "?"} × {screen.height || "?"}</small></div>)}
+          <label>Generate a new mobile screen</label>
+          <textarea rows={4} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe one screen to generate. Keep the scope bounded."/>
+          <button className="primary full" disabled={stitchBusy || !prompt.trim()} onClick={generate}><Sparkles size={15}/> Generate screen in selected project</button>
+          <p className="muted">Generation may consume provider credits. The request is sent once after you press the button.</p>
+        </div>}
       </>}
       {active === "projects" && <>
         <div className="eyebrow">PROJECT OPERATIONS</div><h1>Projects & exports</h1>
-        <div className="empty"><FileCode2 size={26}/><b>Local export workspace</b><span>Audit reports can be exported now. Full project packaging will be enabled as repository and Stitch connectors are configured.</span></div>
+        <div className="empty"><FileCode2 size={26}/><b>Export workspace</b><span>Audit reports can be exported now. Stitch project export and backup packaging require bridge file-transfer endpoints and are not yet enabled.</span></div>
       </>}
       {active === "integrations" && <>
         <div className="eyebrow">CONNECTED SERVICES</div><h1>Integrations</h1>
-        {["Google Stitch MCP bridge","GitHub repositories","Google AI Studio","Hosting / CMS"].map(name => <div className="integration-row" key={name}><div><b>{name}</b><small>Not connected</small></div><span className="tag">SETUP REQUIRED</span></div>)}
+        {["Google Stitch MCP bridge","GitHub repositories","Google AI Studio","Hosting / CMS"].map(name => <div className="integration-row" key={name}><div><b>{name}</b><small>{name.startsWith("Google Stitch") ? bridgeState : "Not connected"}</small></div><span className="tag">SETUP REQUIRED</span></div>)}
       </>}
     </main>
-    <footer><span>STITCH CONTROL CENTRE</span><span>v0.1.0 · Local-first</span></footer>
+    <footer><span>STITCH CONTROL CENTRE</span><span>v0.2.0 · Local-first</span></footer>
   </div>;
 }
-
 function Metric({label,value}:{label:string;value:string|number}) { return <div className="metric"><strong>{value}</strong><span>{label}</span></div>; }
 function Report({label,value}:{label:string;value:string|number}) { return <div className="report-item"><span>{label}</span><b>{value}</b></div>; }
-
 createRoot(document.getElementById("root")!).render(<App/>);
