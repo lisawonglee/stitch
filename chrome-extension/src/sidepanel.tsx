@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Activity, ArrowUpRight, Download, Eye, FileCode2, Globe, Layers3, RefreshCw, ScanSearch, Settings2, ShieldCheck, Sparkles, PlugZap } from "lucide-react";
 import type { AuditReport } from "./shared";
 import { downloadJson, getSettings } from "./shared";
-import { checkBridge, listProjects, listScreens, generateScreen, type StitchProject, type StitchScreen } from "./stitch";
+import { checkBridge, listProjects, listScreens, generateScreen, editScreens, type StitchProject, type StitchScreen } from "./stitch";
 import "./style.css";
 
 const sections = [
@@ -25,7 +25,9 @@ function App() {
   const [projects, setProjects] = useState<StitchProject[]>([]);
   const [selectedProject, setSelectedProject] = useState<StitchProject | null>(null);
   const [screens, setScreens] = useState<StitchScreen[]>([]);
+  const [selectedScreenIds, setSelectedScreenIds] = useState<string[]>([]);
   const [prompt, setPrompt] = useState("");
+  const [editPrompt, setEditPrompt] = useState("");
   const [stitchBusy, setStitchBusy] = useState(false);
 
   async function currentTab() {
@@ -75,7 +77,7 @@ function App() {
     } finally { setStitchBusy(false); }
   }
   async function openProject(project: StitchProject) {
-    setStitchBusy(true); setSelectedProject(project); setScreens([]);
+    setStitchBusy(true); setSelectedProject(project); setScreens([]); setSelectedScreenIds([]);
     try {
       const settings = await getSettings();
       const projectId = project.name.split("/").pop() || "";
@@ -95,6 +97,22 @@ function App() {
       else {
         const rows = await listScreens(settings, settings.stitchAccount, projectId);
         setScreens(rows); setPrompt(""); setStatus("Generation request completed; refreshed screen inventory.");
+      }
+    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
+    finally { setStitchBusy(false); }
+  }
+  async function editSelected() {
+    if (!selectedProject || !selectedScreenIds.length || !editPrompt.trim()) return;
+    setStitchBusy(true); setStatus("Sending one edit request for selected screens…");
+    try {
+      const settings = await getSettings();
+      const projectId = selectedProject.name.split("/").pop() || "";
+      const result = await editScreens(settings, settings.stitchAccount, projectId, selectedScreenIds, editPrompt.trim(), "MOBILE");
+      if (result.clarification) setStatus("Stitch needs clarification: " + result.clarification);
+      else {
+        const rows = await listScreens(settings, settings.stitchAccount, projectId);
+        setScreens(rows); setSelectedScreenIds([]); setEditPrompt("");
+        setStatus("Edit request completed; refreshed screen inventory.");
       }
     } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
     finally { setStitchBusy(false); }
@@ -162,7 +180,13 @@ function App() {
         {selectedProject && <div className="screen-workspace">
           <div className="section-heading">SCREENS · {screens.length}</div>
           <h2>{selectedProject.title || "Selected project"}</h2>
-          {screens.map(screen => <div className="screen-row" key={screen.id}><span>{screen.label || screen.id}</span><small>{screen.width || "?"} × {screen.height || "?"}</small></div>)}
+          {screens.map(screen => <div className="screen-row" key={screen.id}>
+            <label className="screen-select"><input type="checkbox" checked={selectedScreenIds.includes(screen.id)} disabled={!selectedScreenIds.includes(screen.id) && selectedScreenIds.length >= 20} onChange={e => setSelectedScreenIds(current => e.target.checked ? [...current, screen.id] : current.filter(id => id !== screen.id))}/><span>{screen.label || screen.id}</span></label>
+            <small>{screen.width || "?"} × {screen.height || "?"}</small>
+          </div>)}
+          <label>Edit selected screens ({selectedScreenIds.length}/20)</label>
+          <textarea rows={3} value={editPrompt} onChange={e => setEditPrompt(e.target.value)} placeholder="Describe one consistent change to apply to selected screens."/>
+          <button className="secondary full" disabled={stitchBusy || !selectedScreenIds.length || !editPrompt.trim()} onClick={editSelected}>Apply edit to selected screens</button>
           <label>Generate a new mobile screen</label>
           <textarea rows={4} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Describe one screen to generate. Keep the scope bounded."/>
           <button className="primary full" disabled={stitchBusy || !prompt.trim()} onClick={generate}><Sparkles size={15}/> Generate screen in selected project</button>
