@@ -26,9 +26,11 @@ async function request<T>(settings: Settings, path: string, init: RequestInit = 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25000);
   try {
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
+    if (init.body) headers.set("Content-Type", "application/json");
     const response = await fetch(`${base}${path}`, {
-      ...init, credentials: "include", signal: controller.signal,
-      headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...init.headers }
+      ...init, credentials: "include", signal: controller.signal, headers
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new StitchBridgeError(typeof body?.error === "string" ? body.error : `Bridge request failed (${response.status}).`, response.status);
